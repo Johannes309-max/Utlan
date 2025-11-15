@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Utlån Vargheim</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+body { font-family: Arial, sans-serif; background: #f4f6f9; color: #333; }
+.card { margin-bottom: 15px; }
+.overdue { background-color: #ffebee; border-left: 4px solid #f44336; }
+#loginBox { max-width:400px; margin:50px auto; padding:20px; background:#fff; border-radius:5px; box-shadow:0 2px 8px rgba(0,0,0,0.2);}
+</style>
+</head>
+<body>
+<div id="loginBox">
+  <h3>Admin-innlogging</h3>
+  <input id="username" class="form-control mb-2" placeholder="Brukernavn">
+  <input id="password" type="password" class="form-control mb-2" placeholder="Passord">
+  <button class="btn btn-primary" onclick="login()">Logg inn</button>
+  <p class="text-danger mt-2" id="loginError"></p>
+</div>
+
+<div id="mainContent" class="container mt-4" style="display:none;">
+<h1>Utlån Vargheim</h1>
+
+<div id="adminPanel" style="display:none;">
+<div class="card mb-3 p-3">
+  <h5>Legg til ny gjenstand</h5>
+  <input id="itemName" class="form-control mb-2" placeholder="Navn på gjenstand">
+  <input id="itemCat" class="form-control mb-2" placeholder="Kategori">
+  <input id="itemLocation" class="form-control mb-2" placeholder="Plassering">
+  <button class="btn btn-success" onclick="addItem()">Legg til</button>
+</div>
+</div>
+
+<button id="openSharedBtn" class="btn btn-primary mb-3" onclick="openSharedView()">Se delbar visning</button>
+
+<div id="itemsContainer" class="row mt-3"></div>
+</div>
+
+<script>
+// --- Admin login ---
+const ADMIN_USER = "GSV";
+const ADMIN_PASS = "Vargheim2508";
+
+function login() {
+  const user = document.getElementById("username").value.trim();
+  const pass = document.getElementById("password").value.trim();
+  if(user === ADMIN_USER && pass === ADMIN_PASS) {
+    sessionStorage.setItem("loggedIn", "true");
+    showMain();
+  } else {
+    document.getElementById("loginError").textContent = "Feil brukernavn eller passord!";
+  }
+}
+
+function showMain() {
+  document.getElementById("loginBox").style.display = "none";
+  document.getElementById("mainContent").style.display = "block";
+  if(sessionStorage.getItem("loggedIn") === "true") {
+    document.getElementById("adminPanel").style.display = "block";
+  }
+  render();
+}
+
+// --- Inventar ---
+let items = JSON.parse(localStorage.getItem('utlan_items') || '[]');
+
+function addItem() {
+  const name = document.getElementById('itemName').value.trim();
+  const cat = document.getElementById('itemCat').value.trim();
+  const location = document.getElementById('itemLocation').value.trim();
+  if(!name){ alert('Fyll inn navn!'); return; }
+  items.push({name, cat, location, status:'Hjemme', borrower:'', borrowerPhone:'', loanDate:'', dueDate:'', returnDate:'', loanCount:0});
+  save();
+  render();
+}
+
+function save() {
+  localStorage.setItem('utlan_items', JSON.stringify(items));
+}
+
+function deleteItem(i) {
+  if(sessionStorage.getItem("loggedIn")==="true"){
+    if(confirm("Er du sikker på at du vil slette denne gjenstanden?")) {
+      items.splice(i,1);
+      save();
+      render();
+    }
+  } else {
+    alert("Kun admin kan slette gjenstander!");
+  }
+}
+
+function render() {
+  const container = document.getElementById('itemsContainer');
+  container.innerHTML = '';
+  const today = new Date().toISOString().split('T')[0];
+  items.sort((a,b)=> b.status.includes("Lånt ut") - a.status.includes("Lånt ut"));
+  items.forEach((item,i)=>{
+    const isOverdue = item.dueDate && !item.returnDate && item.dueDate < today;
+    const col = document.createElement('div');
+    col.className = 'col-md-4';
+    col.innerHTML = `
+      <div class="card ${isOverdue?'overdue':''}">
+        <div class="card-body">
+          <h5>${item.name}</h5>
+          <p>Kategori: ${item.cat||'-'}</p>
+          <p>Plassering: ${item.location||'-'}</p>
+          <p>Status: ${item.status}</p>
+          <p>Lånt av: ${item.borrower || '-'}</p>
+          <p>Telefon: ${item.borrowerPhone || '-'}</p>
+          <p>Utlånt: ${item.loanDate || '-'}</p>
+          <p>Forventet tilbake: ${item.dueDate || '-'}</p>
+          <p>Innlevert: ${item.returnDate || '-'}</p>
+          <p>Lån totalt: ${item.loanCount}</p>
+          ${sessionStorage.getItem("loggedIn")==="true"?`<button class="btn btn-danger btn-sm" onclick="deleteItem(${i})">Slett</button>`:''}
+        </div>
+      </div>`;
+    container.appendChild(col);
+  });
+}
+
+// --- Delbar visning ---
+function openSharedView() {
+  const w = window.open('', '_blank');
+  const data = JSON.stringify(items);
+  const html = `
+  <html lang="no">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Utlån Vargheim – Inventar</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+      body { font-family: Arial, sans-serif; background: #f4f6f9; color: #333; }
+      .card { margin-bottom: 15px; }
+      .overdue { background-color: #ffebee; border-left: 4px solid #f44336; }
+    </style>
+  </head>
+  <body>
+    <div class="container mt-4">
+      <h1>Utlån Vargheim – Inventar</h1>
+      <div id="itemsContainer" class="row mt-3"></div>
+    </div>
+    <script>
+      const items = ${data};
+      const container = document.getElementById('itemsContainer');
+      const today = new Date().toISOString().split('T')[0];
+      items.sort((a,b)=> b.status.includes("Lånt ut") - a.status.includes("Lånt ut"));
+      items.forEach(item=>{
+        const isOverdue = item.dueDate && !item.returnDate && item.dueDate < today;
+        const col = document.createElement('div');
+        col.className='col-md-4';
+        col.innerHTML = \`
+        <div class="card \${isOverdue?'overdue':''}">
+          <div class="card-body">
+            <h5>\${item.name}</h5>
+            <p>Kategori: \${item.cat||'-'}</p>
+            <p>Plassering: \${item.location||'-'}</p>
+            <p>Status: \${item.status}</p>
+            <p>Lånt av: \${item.borrower||'-'}</p>
+            <p>Telefon: \${item.borrowerPhone||'-'}</p>
+            <p>Utlånt: \${item.loanDate||'-'}</p>
+            <p>Forventet tilbake: \${item.dueDate||'-'}</p>
+            <p>Innlevert: \${item.returnDate||'-'}</p>
+            <p>Lån totalt: \${item.loanCount||0}</p>
+          </div>
+        </div>\`;
+        container.appendChild(col);
+      });
+    </script>
+  </body>
+  </html>`;
+  w.document.write(html);
+  w.document.close();
+}
+
+// --- Auto login hvis allerede logget inn ---
+if(sessionStorage.getItem("loggedIn")==="true") showMain();
+</script>
+</body>
+</html>
